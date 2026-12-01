@@ -237,13 +237,17 @@
 
     <!-- 高中科目区：仅高二/高三显示 -->
     <div id="highSubjects" style="display:none;">
+      <div class="minor-tip">没有学习的科目不用填写分数</div>
       <div class="score-row">
         <div class="form-item">
-          <label>物理/历史<span class="req">*</span></label>
-          <input type="number" id="h_physhistory" class="score-input hs" min="0" max="100" placeholder="0-100">
+          <label>物理</label>
+          <input type="number" id="h_physics" class="score-input hs-opt" min="0" max="100" placeholder="0-100 可不填">
+        </div>
+        <div class="form-item">
+          <label>历史</label>
+          <input type="number" id="h_history" class="score-input hs-opt" min="0" max="100" placeholder="0-100 可不填">
         </div>
       </div>
-      <div class="minor-tip">没有学习的科目不用填写分数</div>
       <div class="score-row">
         <div class="form-item">
           <label>地理</label>
@@ -305,16 +309,17 @@ var SUBJECTS_JUNIOR = [
   { id: 'biology',   name: '生物', minor: true }
 ];
 
-// 高中科目：语数英满分150；物理/历史二选一必填满分100；政地化生选填满分100（不填或0分不分析）
+// 高中科目：语数英满分150；物理/历史/地理/政治/化学/生物选填满分100（不填或0分不分析）
 var SUBJECTS_SENIOR = [
-  { id: 'chinese',       name: '语文', max: 150 },
-  { id: 'math',          name: '数学', max: 150 },
-  { id: 'english',       name: '英语', max: 150 },
-  { id: 'h_physhistory', name: '物理/历史', max: 100 },
-  { id: 'h_geography',   name: '地理', max: 100, optional: true },
-  { id: 'h_politics',    name: '政治', max: 100, optional: true },
-  { id: 'h_chemistry',   name: '化学', max: 100, optional: true },
-  { id: 'h_biology',     name: '生物', max: 100, optional: true }
+  { id: 'chinese',     name: '语文', max: 150 },
+  { id: 'math',        name: '数学', max: 150 },
+  { id: 'english',     name: '英语', max: 150 },
+  { id: 'h_physics',   name: '物理', max: 100, optional: true },
+  { id: 'h_history',   name: '历史', max: 100, optional: true },
+  { id: 'h_geography', name: '地理', max: 100, optional: true },
+  { id: 'h_politics',  name: '政治', max: 100, optional: true },
+  { id: 'h_chemistry', name: '化学', max: 100, optional: true },
+  { id: 'h_biology',   name: '生物', max: 100, optional: true }
 ];
 
 var MINOR_MAX = 60;
@@ -357,7 +362,7 @@ function onGradeChange() {
   // 切换学段时清空另一学段的输入，避免残留
   var clearIds = isSenior
     ? ['politics', 'history', 'physics', 'chemistry', 'geography', 'biology']
-    : ['h_physhistory', 'h_geography', 'h_politics', 'h_chemistry', 'h_biology'];
+    : ['h_physics', 'h_history', 'h_geography', 'h_politics', 'h_chemistry', 'h_biology'];
   clearIds.forEach(function (id) {
     var el = document.getElementById(id);
     el.value = '';
@@ -460,10 +465,13 @@ function analyze() {
     var raw = document.getElementById(s.id).value;
     var max = s.minor ? MINOR_MAX : (s.max || rule.max);
     var low = s.minor ? MINOR_LOW : (isSenior ? SENIOR_LOW : rule.low);
-    // 高中四小科：不填写或填 0 分视为未学习，不分析、不提示
-    if (s.optional && (raw === '' || Number(raw) === 0)) { continue; }
-    if (raw === '') { alert('请填写完整的各科分数（' + s.name + '未填写）'); return; }
     var v = Number(raw);
+    // 所有科目：填 0 分视为未学习，不参与分析、不提示
+    if (raw !== '' && v === 0) { continue; }
+    // 选填科目：不填写视为未学习，不分析、不提示
+    if (s.optional && raw === '') { continue; }
+    // 必填科目：不填写仍需提示
+    if (raw === '') { alert('请填写完整的各科分数（' + s.name + '未填写）'); return; }
     if (v < 0 || v > max) {
       alert(s.name + '分数范围为 0 - ' + max + '，请检查填写内容'); return;
     }
@@ -472,6 +480,11 @@ function analyze() {
     fullSum += max;
     scoreTexts.push(s.name + ' ' + v + ' 分');
     if (v < low) { lowSubjects.push(s.name); }
+  }
+
+  // 边界：所有科目都填 0 或未学习，没有可分析的科目
+  if (scoreTexts.length === 0) {
+    alert('请至少填写一科大于 0 的分数，才能生成学情诊断'); return;
   }
 
   // 上线标准按得分率 5/6 计算：初中全满分720→600；高中全满分950→792
@@ -484,57 +497,115 @@ function analyze() {
   var lowBox = document.getElementById('lowBox');
   var html = '';
 
-  // 学情诊断：按单科得分率排序 + 多套话术模板随机组合，每次分析措辞不同
-  var AI_ADVICE_JUNIOR = {
-    '语文': '阅读理解答题模板与作文结构',
-    '数学': '函数、几何辅助线与压轴题技巧',
-    '英语': '语法填空、完形填空与写作句型',
-    '政治': '材料分析题答题模板',
-    '历史': '时间线梳理与材料题技巧',
-    '物理': '受力分析、电路与实验题技巧',
-    '化学': '化学方程式与推断题技巧',
-    '地理': '读图分析与答题模板',
-    '生物': '高频考点与图表题技巧'
+  // ============ 学科专属话术库：每个科目的「问题诊断」和「提分方法」各不相同，随机组合 ============
+  var LIB_JUNIOR = {
+    '语文': {
+      issue: ['古诗文默写和文言实词失分较多，基础积累不够扎实', '现代文阅读答题缺少模板，概括题踩点不全、赏析角度单一', '作文素材陈旧、结构松散，审题立意不够精准'],
+      method: ['每天15分钟朗读+积累好句，文言文实词逐篇过关', '套用"审题—定位—分点作答"阅读模板，每周精读1篇现代文', '打磨3个万能素材，套用"五段三分式"结构反复修改']
+    },
+    '数学': {
+      issue: ['计算错误频繁，选择填空前几题就丢了不该丢的分', '中档题思路卡壳，二次函数、圆的综合题缺少解题模板', '压轴题第三问基本空白，几何辅助线找不到突破口'],
+      method: ['狠抓计算准确率，选择填空限时训练，确保基础题不丢分', '建错题本按题型归类，做透一题掌握一类，主攻函数与圆', '压轴题只做第一二问拿步骤分，果断放弃怪题偏题']
+    },
+    '英语': {
+      issue: ['单词记不牢，阅读看不懂长难句、速度偏慢', '时态、从句等常考语法混淆，语法填空和改错失分集中', '作文句式单一缺少高分句型，完形填空逻辑把握不准'],
+      method: ['每天20个单词+15分钟朗读，配合1篇阅读保持语感', '专项突破时态、从句，整理固定搭配和高频考点', '背诵10个高分句式，完形填空先通读全文再作答']
+    },
+    '政治': {
+      issue: ['知识点零散记不牢，材料题不会对应到考点', '主观题答题不规范，缺少分点意识和标准话术', '选择题概念混淆，时政热点与课本知识脱节'],
+      method: ['用思维导图梳理框架，聚焦高频考点而非整本书背诵', '主观题坚持"观点+材料+结论"三段式，按踩分点作答', '整理标准答题话术，每周练2道材料分析题']
+    },
+    '历史': {
+      issue: ['时间线混乱，历史事件的原因、过程、影响记不清', '材料题不会提取信息，答题角度单一', '选择题史实混淆，论述题缺少史实支撑'],
+      method: ['按时间轴梳理大事件，每个事件记清"原因—经过—影响"', '材料题先看设问再读材料，套用"史实+影响"模板', '横向对比同类事件，整理易混知识点对照表']
+    },
+    '物理': {
+      issue: ['受力分析不清，电路动态变化分析混乱', '实验探究题读不懂题意，结论表述不规范', '公式会背但不会灵活用，综合题无从下手'],
+      method: ['死磕力学与电学两大板块，每道题先画受力图/电路图', '背熟常考实验步骤与结论，规范物理语言表达', '按物理模型归类刷题，杜绝死记硬背']
+    },
+    '化学': {
+      issue: ['元素符号、化合价、化学式记不牢，方程式配平出错', '推断题找不到突破口，实验现象描述不规范', '基础概念模糊，计算题步骤书写混乱'],
+      method: ['先背熟元素符号、化合价和高频方程式，再练推断题', '实验题背标准表述，推断题抓"特征反应"突破口', '回归课本过基础概念，计算题规范写步骤和单位']
+    },
+    '地理': {
+      issue: ['读图能力弱，等值线、经纬网判读容易出错', '区域定位不准，气候地形等自然地理原理不熟', '综合题答题角度不全，缺少答题模板'],
+      method: ['每天练1道读图题，掌握等值线判读方法', '按"位置—气候—地形—人文"套用区域分析模板', '整理常考区域答题模板，坚持分点作答']
+    },
+    '生物': {
+      issue: ['概念记忆模糊，图表题读不出关键信息', '实验题不会分析变量和对照，答题语言不规范', '遗传、生态等高频考点掌握不牢'],
+      method: ['用对比表整理易混概念，结合图表理解记忆', '实验题牢记"单一变量+对照原则"，规范表述', '聚焦遗传规律、生态等高频考点专项突破']
+    }
   };
-  var AI_ADVICE_SENIOR = {
-    '语文': '论述类文本、文言文与作文审题立意技巧',
-    '数学': '导数、圆锥曲线与数列压轴题技巧',
-    '英语': '完形填空、七选五与读后续写技巧',
-    '物理/历史': '物理模型构建与史料分析答题技巧',
-    '政治': '主观题材料分析与时政术语运用',
-    '地理': '区域地理、等值线判读与答题模板',
-    '化学': '工艺流程、化学方程式与实验推断技巧',
-    '生物': '遗传规律、实验设计与高频考点技巧'
+  var LIB_SENIOR = {
+    '语文': {
+      issue: ['论述类文本读不懂逻辑，选择题反复纠结', '文言文实词虚词、翻译失分，古诗鉴赏角度单一', '作文审题立意偏题，缺少深度和素材支撑'],
+      method: ['论述类先读题干再读文本，抓"强加因果、张冠李戴"陷阱', '文言文积累120个实词+18个虚词，翻译字字落实', '准备多元素材，训练审题立意，套用"引议联结"结构']
+    },
+    '数学': {
+      issue: ['计算准确率低，选填题失分可惜', '导数、圆锥曲线的综合题缺少拆解思路', '数列、立体几何证明步骤不规范，压轴题拿不到步骤分'],
+      method: ['限时训练选填，把会的题做对，先保住基础盘', '按专题攻克导数、圆锥曲线，总结固定解题模型', '压轴题分步拆解，规范书写争取步骤分']
+    },
+    '英语': {
+      issue: ['词汇量不足，阅读长难句看不懂、速度慢', '完形填空、七选五逻辑连贯性把握不准', '语法填空考点不熟，读后续写缺少高级句式'],
+      method: ['每天定量背高考3500词，配合长难句分析练习', '完形七选五先抓主旨和逻辑词，再逐空代入', '积累读后续写高级句式和衔接词，背熟语法填空考点']
+    },
+    '物理': {
+      issue: ['受力分析、运动过程分析不清，建模能力弱', '电磁感应、带电粒子综合题缺少方法', '实验题数据处理和误差分析失分多'],
+      method: ['力学电磁分模块突破，每道题先画过程图建模型', '整理二级结论和常见模型，限时训练综合题', '实验题背熟原理、步骤和误差分析方法']
+    },
+    '历史': {
+      issue: ['时间轴和阶段特征混乱，时空定位不准', '史料实证题读不出材料信息，论述题缺少史论结合', '选择题史实混淆，大题答题角度单一'],
+      method: ['按通史建立时间轴，掌握每个阶段特征', '材料题"提取信息+结合所学+史论结合"三步作答', '论述题套用"论点—论据—结论"结构，多练真题']
+    },
+    '政治': {
+      issue: ['知识框架不清，主观题原理与材料结合不紧', '时政术语积累不足，答题语言不规范', '选择题概念混淆，大题踩分点不全'],
+      method: ['用思维导图搭建知识框架，原理一句话记忆', '主观题"原理+方法论+材料分析"三段式作答', '积累时政热词，每周精练2道高考真题']
+    },
+    '地理': {
+      issue: ['区域定位不准，等值线和图表判读易错', '气候、水循环等自然地理原理理解不深', '综合题答题角度不全，语言不规范'],
+      method: ['练熟经纬网定位和等值线判读，每天1道图表题', '把气候、水循环等核心原理吃透，形成知识链', '综合题按"自然+人文"分点作答，套答题模板']
+    },
+    '化学': {
+      issue: ['方程式、离子反应不熟，工艺流程题读不懂', '实验设计与探究题失分，现象描述不规范', '化学平衡、电化学等原理题缺少思路'],
+      method: ['背熟高频方程式和离子反应，整理工艺流程答题模板', '实验题抓"目的—操作—现象—结论"链条', '原理题按"判断—规律—计算"步骤拆解']
+    },
+    '生物': {
+      issue: ['遗传规律计算薄弱，实验设计题无从下手', '概念混淆，图表和曲线分析不到位', '答题语言不规范，专业术语用错'],
+      method: ['遗传题总结"显隐性—基因型推导—概率计算"流程', '实验题牢记对照与单一变量原则', '用课本原话记忆专业术语，图表题抓坐标含义']
+    }
   };
-  var AI_ADVICE = isSenior ? AI_ADVICE_SENIOR : AI_ADVICE_JUNIOR;
 
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function fill(tpl, map) { return tpl.replace(/\{(\w+)\}/g, function (_, k) { return map[k]; }); }
   function b(s) { return '<span class="hl">【' + s + '】</span>'; }
+  var LIB = isSenior ? LIB_SENIOR : LIB_JUNIOR;
+  function issueOf(name) { return pick((LIB[name] || DEFAULT_LIB).issue); }
+  function methodOf(name) { return pick((LIB[name] || DEFAULT_LIB).method); }
+  var DEFAULT_LIB = { issue: ['基础有明显漏洞，需要系统补强'], method: ['回归课本夯实基础，按题型专项训练'] };
 
   var T_JUNIOR = {
     open: [
-      '当前最薄弱的是{w}（{d}，得分率 {p}%，{t}）',
-      '从{cnt}科数据来看，{w}的失分最集中（{d}，得分率仅 {p}%，{t}）',
-      '诊断发现：{w}是目前的主要短板（{d}，得分率 {p}%，{t}）',
-      '综合各科表现，{w}拉低了整体水平（{d}，得分率 {p}%，{t}）',
-      '数据显示，{w}与你的平均水平差距最大（{d}，得分率 {p}%，{t}）'
+      '当前最薄弱的是{w}（{d}，得分率 {p}%，{t}），{issue}。',
+      '从{cnt}科数据来看，{w}的失分最集中（{d}，得分率仅 {p}%，{t}）——{issue}。',
+      '诊断发现：{w}是目前的主要短板（{d}，得分率 {p}%，{t}），{issue}。',
+      '综合各科表现，{w}拉低了整体水平（{d}，得分率 {p}%，{t}），{issue}。',
+      '数据显示，{w}与你的平均水平差距最大（{d}，得分率 {p}%，{t}），{issue}。'
     ],
     act: [
-      '建议从{a}入手，用技巧快速突破，可优先补回约 {n} 分缺口。',
-      '建议优先攻克{a}，这部分提分最快，短期预计找回约 {n} 分。',
-      '建议先集中火力突破{a}，用技巧快速补上约 {n} 分。',
-      '{a}的提分性价比最高，率先突破可补回约 {n} 分。'
+      '针对{w}：{method}。用技巧突破，可优先补回约 {n} 分缺口。',
+      '优先攻克{w}——{method}，这部分提分最快，短期预计找回约 {n} 分。',
+      '先集中火力突破{w}：{method}，快速补上约 {n} 分。',
+      '{w}提分性价比最高，{method}，率先突破可补回约 {n} 分。'
     ],
     second: [
-      '{w}（得分率 {p}%）次之，建议安排在第二阶段集中攻克{a}。',
-      '其次是{w}（得分率 {p}%），适合第二阶段用技巧突破{a}。',
-      '{w}的提升空间同样明显（得分率 {p}%），可同步安排{a}的专项训练。'
+      '{w}（得分率 {p}%）次之，{issue}。建议：{method}。',
+      '其次是{w}（得分率 {p}%），{issue}，适合第二阶段用技巧突破。',
+      '{w}提升空间同样明显（得分率 {p}%），{issue}，可同步安排专项训练。'
     ],
     third: [
-      '{w}（得分率 {p}%）也需要重点关注。',
-      '另外，{w}的得分率偏低（{p}%），建议纳入后续补强计划。',
-      '{w}暂列第三（得分率 {p}%），可排在补课计划后半段处理。'
+      '{w}（得分率 {p}%）也需关注：{issue}。',
+      '另外，{w}得分率偏低（{p}%），{issue}，建议纳入后续补强计划。',
+      '{w}暂列第三（得分率 {p}%），{issue}，可排在补课计划后半段。'
     ],
     strong: [
       '{s}表现最好（得分率 {r}%），继续保持。',
@@ -559,27 +630,27 @@ function analyze() {
   // 高中话术模板（高二/高三专用，随机组合）
   var T_HIGH = {
     open: [
-      '高中各科数据显示，{w}失分最严重（{d}，得分率 {p}%，{t}）',
-      '重点来看，{w}与目标差距最明显（{d}，得分率 {p}%，{t}）',
-      '诊断结论：{w}是目前最需要突破的科目（{d}，得分率 {p}%，{t}）',
-      '从{cnt}科数据来看，{w}是当前提分的关键突破口（{d}，得分率 {p}%，{t}）',
-      '{w}的得分率明显偏低（{d}，得分率 {p}%，{t}）'
+      '高中各科数据显示，{w}失分最严重（{d}，得分率 {p}%，{t}），{issue}。',
+      '重点来看，{w}与目标差距最明显（{d}，得分率 {p}%，{t}）——{issue}。',
+      '诊断结论：{w}是目前最需要突破的科目（{d}，得分率 {p}%，{t}），{issue}。',
+      '从{cnt}科数据来看，{w}是当前提分的关键突破口（{d}，得分率 {p}%，{t}），{issue}。',
+      '{w}的得分率明显偏低（{d}，得分率 {p}%，{t}），{issue}。'
     ],
     act: [
-      '建议率先攻克{a}，预计可快速补回约 {n} 分。',
-      '{a}短期提分最快，优先安排预计找回约 {n} 分。',
-      '建议用应试技巧主攻{a}，可快速补上约 {n} 分。',
-      '先集中突破{a}，提分效率最高，预计约 {n} 分。'
+      '针对{w}：{method}。预计可快速补回约 {n} 分。',
+      '{w}短期提分最快——{method}，优先安排预计找回约 {n} 分。',
+      '建议用应试技巧主攻{w}：{method}，可快速补上约 {n} 分。',
+      '先集中突破{w}，{method}，提分效率最高，预计约 {n} 分。'
     ],
     second: [
-      '{w}（得分率 {p}%）紧随其后，建议第二阶段攻克{a}。',
-      '其次是{w}（得分率 {p}%），可安排{a}的专项突破。',
-      '{w}同样有明显提升空间（得分率 {p}%），适合用{a}来补强。'
+      '{w}（得分率 {p}%）紧随其后，{issue}。建议：{method}。',
+      '其次是{w}（得分率 {p}%），{issue}，可安排专项突破。',
+      '{w}同样有明显提升空间（得分率 {p}%），{issue}，适合重点补强。'
     ],
     third: [
-      '{w}（得分率 {p}%）建议纳入后续补强计划。',
-      '另外，{w}得分率偏低（{p}%），可安排在补课计划后段处理。',
-      '{w}（得分率 {p}%）也需要保持关注，避免继续失分。'
+      '{w}（得分率 {p}%）建议纳入后续补强计划：{issue}。',
+      '另外，{w}得分率偏低（{p}%），{issue}，可放在补课计划后段。',
+      '{w}（得分率 {p}%）也需要关注，{issue}，避免继续失分。'
     ],
     strong: [
       '{s}发挥最稳（得分率 {r}%），保持节奏即可。',
@@ -635,23 +706,24 @@ function analyze() {
     html += fill(pick(T.warn), { names: priorityNames.map(function (n) { return b(n); }).join('、') });
   }
   html += fill(pick(T.open), {
-    cnt: list.length, w: b(w0.name), d: w0.score + '/' + w0.max,
-    p: Math.round(w0.rate * 100), t: tier(w0.rate)
+    cnt: scoreTexts.length, w: b(w0.name), d: w0.score + '/' + w0.max,
+    p: Math.round(w0.rate * 100), t: tier(w0.rate), issue: issueOf(w0.name)
   }) + '。';
   html += fill(pick(T.act), {
-    a: AI_ADVICE[w0.name],
+    w: b(w0.name), method: methodOf(w0.name),
     n: Math.round((w0.max - w0.score) * 0.4)
   });
   if (weakest.length > 1) {
     var w1 = weakest[1];
     html += fill(pick(T.second), {
-      w: b(w1.name), p: Math.round(w1.rate * 100), a: AI_ADVICE[w1.name]
+      w: b(w1.name), p: Math.round(w1.rate * 100),
+      issue: issueOf(w1.name), method: methodOf(w1.name)
     });
   }
   if (weakest.length > 2) {
     var w2 = weakest[2];
     html += fill(pick(T.third), {
-      w: b(w2.name), p: Math.round(w2.rate * 100)
+      w: b(w2.name), p: Math.round(w2.rate * 100), issue: issueOf(w2.name)
     });
   }
   html += fill(pick(T.strong), {
