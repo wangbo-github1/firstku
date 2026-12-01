@@ -78,6 +78,7 @@
   .score-err { color: #e74c3c; font-size: 12px; text-align: center; margin-top: -6px; margin-bottom: 10px; }
   .input-err { border-color: #e74c3c !important; background: #fff5f5; }
   .tip { text-align: center; font-size: 12px; color: #bbb; margin-top: 12px; }
+  .minor-tip { font-size: 12px; color: #e67e22; background: #fff7ec; border: 1px solid #ffe0b8; border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; text-align: center; }
   /* 分析结果弹窗 */
   .overlay {
     display: none;
@@ -182,6 +183,8 @@
         <option value="">请选择年级</option>
         <option>初二</option>
         <option>初三</option>
+        <option>高二</option>
+        <option>高三</option>
       </select>
     </div>
 
@@ -200,6 +203,7 @@
       </div>
     </div>
 
+    <div id="juniorSubjects">
     <div class="score-row">
       <div class="form-item">
         <label>政治<span class="req">*</span></label>
@@ -229,6 +233,38 @@
         <input type="number" id="biology" class="score-input minor" min="0" max="60" placeholder="0-60">
       </div>
     </div>
+    </div>
+
+    <!-- 高中科目区：仅高二/高三显示 -->
+    <div id="highSubjects" style="display:none;">
+      <div class="score-row">
+        <div class="form-item">
+          <label>物理/历史<span class="req">*</span></label>
+          <input type="number" id="h_physhistory" class="score-input hs" min="0" max="100" placeholder="0-100">
+        </div>
+      </div>
+      <div class="minor-tip">没有学习的科目不用填写分数</div>
+      <div class="score-row">
+        <div class="form-item">
+          <label>地理</label>
+          <input type="number" id="h_geography" class="score-input hs-opt" min="0" max="100" placeholder="0-100 可不填">
+        </div>
+        <div class="form-item">
+          <label>政治</label>
+          <input type="number" id="h_politics" class="score-input hs-opt" min="0" max="100" placeholder="0-100 可不填">
+        </div>
+      </div>
+      <div class="score-row">
+        <div class="form-item">
+          <label>化学</label>
+          <input type="number" id="h_chemistry" class="score-input hs-opt" min="0" max="100" placeholder="0-100 可不填">
+        </div>
+        <div class="form-item">
+          <label>生物</label>
+          <input type="number" id="h_biology" class="score-input hs-opt" min="0" max="100" placeholder="0-100 可不填">
+        </div>
+      </div>
+    </div>
 
     <button id="analyzeBtn" onclick="analyze()">开始分析</button>
     <div id="scoreErr" class="score-err" style="display:none;"></div>
@@ -248,17 +284,19 @@
   </div>
 
 <script>
-// 年级配置：初二/初三 语数英满分 120、低分线 110
+// 年级配置：初中语数英满分120、低分线110；高中语数英满分150、低分线130
 var GRADE_RULES = {
-  '初二': { max: 120, low: 110 },
-  '初三': { max: 120, low: 110 }
+  '初二': { stage: 'junior', max: 120, low: 110 },
+  '初三': { stage: 'junior', max: 120, low: 110 },
+  '高二': { stage: 'senior', max: 150, low: 130 },
+  '高三': { stage: 'senior', max: 150, low: 130 }
 };
 
-// 科目配置：语数英用年级规则；小科（政史理化地生）满分 60、低分线 50
-var SUBJECTS = [
-  { id: 'chinese',   name: '语文', minor: false },
-  { id: 'math',      name: '数学', minor: false },
-  { id: 'english',   name: '英语', minor: false },
+// 初中科目：小科（政史理化地生）满分 60、低分线 50
+var SUBJECTS_JUNIOR = [
+  { id: 'chinese',   name: '语文' },
+  { id: 'math',      name: '数学' },
+  { id: 'english',   name: '英语' },
   { id: 'politics',  name: '政治', minor: true },
   { id: 'history',   name: '历史', minor: true },
   { id: 'physics',   name: '物理', minor: true },
@@ -266,8 +304,35 @@ var SUBJECTS = [
   { id: 'geography', name: '地理', minor: true },
   { id: 'biology',   name: '生物', minor: true }
 ];
+
+// 高中科目：语数英满分150；物理/历史二选一必填满分100；政地化生选填满分100（不填或0分不分析）
+var SUBJECTS_SENIOR = [
+  { id: 'chinese',       name: '语文', max: 150 },
+  { id: 'math',          name: '数学', max: 150 },
+  { id: 'english',       name: '英语', max: 150 },
+  { id: 'h_physhistory', name: '物理/历史', max: 100 },
+  { id: 'h_geography',   name: '地理', max: 100, optional: true },
+  { id: 'h_politics',    name: '政治', max: 100, optional: true },
+  { id: 'h_chemistry',   name: '化学', max: 100, optional: true },
+  { id: 'h_biology',     name: '生物', max: 100, optional: true }
+];
+
 var MINOR_MAX = 60;
 var MINOR_LOW = 50;
+var SENIOR_LOW = 90;   // 高中满分100的科目低分线
+
+function currentSubjects() {
+  var rule = GRADE_RULES[document.getElementById('grade').value];
+  if (!rule) { return []; }
+  return rule.stage === 'senior' ? SUBJECTS_SENIOR : SUBJECTS_JUNIOR;
+}
+function subjectConf(id) {
+  var subs = currentSubjects();
+  for (var i = 0; i < subs.length; i++) {
+    if (subs[i].id === id) { return subs[i]; }
+  }
+  return null;
+}
 
 // 化学仅在「初三」显示；其余年级不参与填写、校验与分析
 function isSubjectActive(id) {
@@ -277,17 +342,32 @@ function isSubjectActive(id) {
   return true;
 }
 function activeSubjects() {
-  return SUBJECTS.filter(function (s) { return isSubjectActive(s.id); });
+  return currentSubjects().filter(function (s) { return isSubjectActive(s.id); });
 }
 
 function onGradeChange() {
   var grade = document.getElementById('grade').value;
   var rule = GRADE_RULES[grade];
+  var isSenior = !!(rule && rule.stage === 'senior');
+
+  // 初中/高中科目区切换
+  document.getElementById('juniorSubjects').style.display = isSenior ? 'none' : '';
+  document.getElementById('highSubjects').style.display = isSenior ? '' : 'none';
+
+  // 切换学段时清空另一学段的输入，避免残留
+  var clearIds = isSenior
+    ? ['politics', 'history', 'physics', 'chemistry', 'geography', 'biology']
+    : ['h_physhistory', 'h_geography', 'h_politics', 'h_chemistry', 'h_biology'];
+  clearIds.forEach(function (id) {
+    var el = document.getElementById(id);
+    el.value = '';
+    el.classList.remove('input-err');
+  });
 
   // 化学只在初三出现
   var chemItem = document.getElementById('chemistry-item');
   var chem = document.getElementById('chemistry');
-  if (grade === '初三') {
+  if (!isSenior && grade === '初三') {
     chemItem.style.display = '';
   } else {
     chemItem.style.display = 'none';
@@ -297,9 +377,9 @@ function onGradeChange() {
   document.getElementById('scoreErr').style.display = 'none';
 
   if (!rule) { return; }
-  // 只调整语数英（非 minor）的满分提示
-  var inputs = document.querySelectorAll('.score-input:not(.minor)');
-  inputs.forEach(function (el) {
+  // 调整语数英满分提示
+  ['chinese', 'math', 'english'].forEach(function (id) {
+    var el = document.getElementById(id);
     el.setAttribute('max', rule.max);
     el.setAttribute('min', 0);
     el.setAttribute('placeholder', '0-' + rule.max);
@@ -310,15 +390,18 @@ function onGradeChange() {
 
 // 实时校验：每科不能超出可输入范围
 function getMaxOf(el) {
-  if (el.classList.contains('minor')) { return MINOR_MAX; }
-  var grade = document.getElementById('grade').value;
-  var rule = GRADE_RULES[grade];
+  var conf = subjectConf(el.id);
+  if (!conf) { return Infinity; }   // 非当前学段科目，不校验
+  if (conf.minor) { return MINOR_MAX; }
+  if (conf.max) { return conf.max; }
+  var rule = GRADE_RULES[document.getElementById('grade').value];
   return rule ? rule.max : 120;
 }
 
 function getNameOf(el) {
-  for (var i = 0; i < SUBJECTS.length; i++) {
-    if (SUBJECTS[i].id === el.id) { return SUBJECTS[i].name; }
+  var all = SUBJECTS_JUNIOR.concat(SUBJECTS_SENIOR);
+  for (var i = 0; i < all.length; i++) {
+    if (all[i].id === el.id) { return all[i].name; }
   }
   return '';
 }
@@ -364,38 +447,45 @@ function analyze() {
   if (!grade) { alert('请选择年级'); return; }
 
   var rule = GRADE_RULES[grade];
+  var isSenior = rule.stage === 'senior';
   var list = activeSubjects();   // 当前年级实际参与的科目（化学仅初三）
   var values = {};   // 各科分数
   var lowSubjects = [];
   var scoreTexts = [];
   var total = 0;
+  var fullSum = 0;   // 参与分析科目的满分合计
 
   for (var i = 0; i < list.length; i++) {
     var s = list[i];
     var raw = document.getElementById(s.id).value;
+    var max = s.minor ? MINOR_MAX : (s.max || rule.max);
+    var low = s.minor ? MINOR_LOW : (isSenior ? SENIOR_LOW : rule.low);
+    // 高中四小科：不填写或填 0 分视为未学习，不分析、不提示
+    if (s.optional && (raw === '' || Number(raw) === 0)) { continue; }
     if (raw === '') { alert('请填写完整的各科分数（' + s.name + '未填写）'); return; }
     var v = Number(raw);
-    var max = s.minor ? MINOR_MAX : rule.max;
-    var low = s.minor ? MINOR_LOW : rule.low;
     if (v < 0 || v > max) {
       alert(s.name + '分数范围为 0 - ' + max + '，请检查填写内容'); return;
     }
     values[s.name] = v;
     total += v;
+    fullSum += max;
     scoreTexts.push(s.name + ' ' + v + ' 分');
     if (v < low) { lowSubjects.push(s.name); }
   }
 
-  var avg = (total / list.length).toFixed(1);
+  // 上线标准按得分率 5/6 计算：初中全满分720→600；高中全满分950→792
+  var line = Math.round(fullSum * 5 / 6);
+  var avg = (total / scoreTexts.length).toFixed(1);
   document.getElementById('rInfo').textContent = name + ' · ' + grade;
   document.getElementById('rScores').textContent = scoreTexts.join('，') + '（总分 ' + total + '）';
-  document.getElementById('rAvg').textContent = list.length + '科平均分：' + avg + ' 分';
+  document.getElementById('rAvg').textContent = scoreTexts.length + '科平均分：' + avg + ' 分';
 
   var lowBox = document.getElementById('lowBox');
   var html = '';
 
   // 学情诊断：按单科得分率排序 + 多套话术模板随机组合，每次分析措辞不同
-  var AI_ADVICE = {
+  var AI_ADVICE_JUNIOR = {
     '语文': '阅读理解答题模板与作文结构',
     '数学': '函数、几何辅助线与压轴题技巧',
     '英语': '语法填空、完形填空与写作句型',
@@ -406,12 +496,23 @@ function analyze() {
     '地理': '读图分析与答题模板',
     '生物': '高频考点与图表题技巧'
   };
+  var AI_ADVICE_SENIOR = {
+    '语文': '论述类文本、文言文与作文审题立意技巧',
+    '数学': '导数、圆锥曲线与数列压轴题技巧',
+    '英语': '完形填空、七选五与读后续写技巧',
+    '物理/历史': '物理模型构建与史料分析答题技巧',
+    '政治': '主观题材料分析与时政术语运用',
+    '地理': '区域地理、等值线判读与答题模板',
+    '化学': '工艺流程、化学方程式与实验推断技巧',
+    '生物': '遗传规律、实验设计与高频考点技巧'
+  };
+  var AI_ADVICE = isSenior ? AI_ADVICE_SENIOR : AI_ADVICE_JUNIOR;
 
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function fill(tpl, map) { return tpl.replace(/\{(\w+)\}/g, function (_, k) { return map[k]; }); }
   function b(s) { return '<span class="hl">【' + s + '】</span>'; }
 
-  var T = {
+  var T_JUNIOR = {
     open: [
       '当前最薄弱的是{w}（{d}，得分率 {p}%，{t}）',
       '从{cnt}科数据来看，{w}的失分最集中（{d}，得分率仅 {p}%，{t}）',
@@ -455,6 +556,53 @@ function analyze() {
     tierHigh: ['基础扎实，保持巩固', '发挥稳定', '掌握较好']
   };
 
+  // 高中话术模板（高二/高三专用，随机组合）
+  var T_HIGH = {
+    open: [
+      '高中各科数据显示，{w}失分最严重（{d}，得分率 {p}%，{t}）',
+      '重点来看，{w}与目标差距最明显（{d}，得分率 {p}%，{t}）',
+      '诊断结论：{w}是目前最需要突破的科目（{d}，得分率 {p}%，{t}）',
+      '从{cnt}科数据来看，{w}是当前提分的关键突破口（{d}，得分率 {p}%，{t}）',
+      '{w}的得分率明显偏低（{d}，得分率 {p}%，{t}）'
+    ],
+    act: [
+      '建议率先攻克{a}，预计可快速补回约 {n} 分。',
+      '{a}短期提分最快，优先安排预计找回约 {n} 分。',
+      '建议用应试技巧主攻{a}，可快速补上约 {n} 分。',
+      '先集中突破{a}，提分效率最高，预计约 {n} 分。'
+    ],
+    second: [
+      '{w}（得分率 {p}%）紧随其后，建议第二阶段攻克{a}。',
+      '其次是{w}（得分率 {p}%），可安排{a}的专项突破。',
+      '{w}同样有明显提升空间（得分率 {p}%），适合用{a}来补强。'
+    ],
+    third: [
+      '{w}（得分率 {p}%）建议纳入后续补强计划。',
+      '另外，{w}得分率偏低（{p}%），可安排在补课计划后段处理。',
+      '{w}（得分率 {p}%）也需要保持关注，避免继续失分。'
+    ],
+    strong: [
+      '{s}发挥最稳（得分率 {r}%），保持节奏即可。',
+      '{s}优势明显（得分率 {r}%），稳住优势的同时主攻短板。',
+      '亮点是{s}（得分率 {r}%），继续保持，重心放在弱科上。'
+    ],
+    warn: [
+      '特别提醒：{names}已低于提分警戒线（满分150的科目低于130分、满分100的科目低于90分），属于基础失分区，必须最先安排补课。',
+      '{names}低于警戒线（语数英130分、其他科目90分），优先级最高，建议直接安排在补课第一阶段。',
+      '注意：{names}已跌破提分警戒线，是当前提分杠杆最大的科目，务必最先用技巧突破。'
+    ],
+    order: [
+      '高中补课建议优先顺序：{o}。',
+      '建议按 {o} 的顺序逐科突破，效率最高。',
+      '高中技巧提分路线图：{o}。'
+    ],
+    tierLow: ['亟需系统补强', '失分较多，要优先处理', '基础漏洞明显'],
+    tierMid: ['有较大提升空间', '提升潜力明显', '还能挖出不少分数'],
+    tierHigh: ['基础扎实，稳步保持', '发挥稳定', '掌握程度较好']
+  };
+
+  var T = isSenior ? T_HIGH : T_JUNIOR;
+
   function tier(r) {
     if (r < 0.5) { return pick(T.tierLow); }
     if (r < 0.75) { return pick(T.tierMid); }
@@ -464,10 +612,14 @@ function analyze() {
   var scored = [];
   for (var j = 0; j < list.length; j++) {
     var su = list[j];
-    scored.push({ name: su.name, rate: values[su.name] / (su.minor ? MINOR_MAX : rule.max), score: values[su.name], max: (su.minor ? MINOR_MAX : rule.max), minor: su.minor });
+    if (values[su.name] === undefined) { continue; }   // 未学习的选填科目不参与分析
+    var smax = su.minor ? MINOR_MAX : (su.max || rule.max);
+    scored.push({ name: su.name, rate: values[su.name] / smax, score: values[su.name], max: smax, minor: su.minor });
   }
-  // 优先级规则：语数英低于 85 分的科目强制排到补课顺序最前
-  scored.forEach(function (s) { s.priority = (!s.minor && s.score < 85); });
+  // 优先级：初中语数英低于85分排最前；高中低于警戒线（语数英130、其他90）的科目排最前
+  scored.forEach(function (s) {
+    s.priority = isSenior ? (s.score < (s.max > 100 ? 130 : SENIOR_LOW)) : (!s.minor && s.score < 85);
+  });
   var priorityNames = scored.filter(function (s) { return s.priority; }).map(function (s) { return s.name; });
   scored.sort(function (a, b) {
     var pa = a.priority ? 0 : 1, pb = b.priority ? 0 : 1;
@@ -511,16 +663,16 @@ function analyze() {
   });
   html += '</div>';
 
-  // 提分值：总分达到一中线(600)后按 20~50 随机；未达到按 600-总分+随机26~56
+  // 提分值：总分达到上线线（初中600 / 高中792）后按 20~50 随机；未达到按 线-总分+随机26~56
   var tifen;
-  if (total >= 600) {
+  if (total >= line) {
     tifen = Math.floor(Math.random() * 31) + 20;
   } else {
-    tifen = 600 - total + (Math.floor(Math.random() * 31) + 26);
+    tifen = line - total + (Math.floor(Math.random() * 31) + 26);
   }
 
-  // 有低分科目、或总分达到一中上线时，显示提分联系方式和微信二维码
-  if (lowSubjects.length > 0 || total >= 600) {
+  // 有低分科目、或总分达到上线时，显示提分联系方式和微信二维码
+  if (lowSubjects.length > 0 || total >= line) {
     html += '<div class="low-contact">不补课技巧快速提分至少<span class="gap-num">' + tifen + '</span>分<br>添加微信或者电话联系12345678910</div>';
     html += '<div class="wx-box"><a class="wx-link" href="wechat-qr.png?v=4" target="_blank"><img class="wx-qr" src="wechat-qr.png?v=4" alt="微信二维码"></a><div class="wx-tip">长按识别二维码 添加微信<br>若无法识别，点击二维码放大后再长按</div></div>';
   }
