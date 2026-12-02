@@ -206,7 +206,7 @@
     <div id="juniorSubjects">
     <div class="score-row">
       <div class="form-item">
-        <label>政治<span class="req">*</span></label>
+        <label>道法<span class="req">*</span></label>
         <input type="number" id="politics" class="score-input minor" min="0" max="60" placeholder="0-60">
       </div>
       <div class="form-item">
@@ -224,11 +224,11 @@
         <label>化学<span class="req">*</span></label>
         <input type="number" id="chemistry" class="score-input minor" min="0" max="60" placeholder="0-60">
       </div>
-      <div class="form-item">
+      <div class="form-item" id="geography-item" style="display:none;">
         <label>地理<span class="req">*</span></label>
         <input type="number" id="geography" class="score-input minor" min="0" max="60" placeholder="0-60">
       </div>
-      <div class="form-item">
+      <div class="form-item" id="biology-item" style="display:none;">
         <label>生物<span class="req">*</span></label>
         <input type="number" id="biology" class="score-input minor" min="0" max="60" placeholder="0-60">
       </div>
@@ -296,12 +296,12 @@ var GRADE_RULES = {
   '高三': { stage: 'senior', max: 150, low: 130 }
 };
 
-// 初中科目：小科（政史理化地生）满分 60、低分线 50
+// 初中科目：小科满分 60、低分线 50；道法（初中政治）+ 化学/地理/生物按年级显示
 var SUBJECTS_JUNIOR = [
   { id: 'chinese',   name: '语文' },
   { id: 'math',      name: '数学' },
   { id: 'english',   name: '英语' },
-  { id: 'politics',  name: '政治', minor: true },
+  { id: 'politics',  name: '道法', minor: true },
   { id: 'history',   name: '历史', minor: true },
   { id: 'physics',   name: '物理', minor: true },
   { id: 'chemistry', name: '化学', minor: true },
@@ -339,11 +339,11 @@ function subjectConf(id) {
   return null;
 }
 
-// 化学仅在「初三」显示；其余年级不参与填写、校验与分析
+// 按年级显示：化学仅初三；地理、生物仅初二；其余初中科目始终参与
 function isSubjectActive(id) {
-  if (id === 'chemistry') {
-    return document.getElementById('grade').value === '初三';
-  }
+  var grade = document.getElementById('grade').value;
+  if (id === 'chemistry') { return grade === '初三'; }
+  if (id === 'geography' || id === 'biology') { return grade === '初二'; }
   return true;
 }
 function activeSubjects() {
@@ -369,16 +369,18 @@ function onGradeChange() {
     el.classList.remove('input-err');
   });
 
-  // 化学只在初三出现
+  // 化学只在初三出现；地理、生物只在初二出现
   var chemItem = document.getElementById('chemistry-item');
   var chem = document.getElementById('chemistry');
-  if (!isSenior && grade === '初三') {
-    chemItem.style.display = '';
-  } else {
-    chemItem.style.display = 'none';
-    chem.value = '';
-    chem.classList.remove('input-err');
-  }
+  var geoItem = document.getElementById('geography-item');
+  var geo = document.getElementById('geography');
+  var bioItem = document.getElementById('biology-item');
+  var bio = document.getElementById('biology');
+  chemItem.style.display = (!isSenior && grade === '初三') ? '' : 'none';
+  geoItem.style.display = (!isSenior && grade === '初二') ? '' : 'none';
+  bioItem.style.display = (!isSenior && grade === '初二') ? '' : 'none';
+  if (isSenior || grade !== '初三') { chem.value = ''; chem.classList.remove('input-err'); }
+  if (isSenior || grade !== '初二') { geo.value = ''; bio.value = ''; geo.classList.remove('input-err'); bio.classList.remove('input-err'); }
   document.getElementById('scoreErr').style.display = 'none';
 
   if (!rule) { return; }
@@ -511,7 +513,7 @@ function analyze() {
       issue: ['单词记不牢，阅读看不懂长难句、速度偏慢', '时态、从句等常考语法混淆，语法填空和改错失分集中', '作文句式单一缺少高分句型，完形填空逻辑把握不准'],
       method: ['每天20个单词+15分钟朗读，配合1篇阅读保持语感', '专项突破时态、从句，整理固定搭配和高频考点', '背诵10个高分句式，完形填空先通读全文再作答']
     },
-    '政治': {
+    '道法': {
       issue: ['知识点零散记不牢，材料题不会对应到考点', '主观题答题不规范，缺少分点意识和标准话术', '选择题概念混淆，时政热点与课本知识脱节'],
       method: ['用思维导图梳理框架，聚焦高频考点而非整本书背诵', '主观题坚持"观点+材料+结论"三段式，按踩分点作答', '整理标准答题话术，每周练2道材料分析题']
     },
