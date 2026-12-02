@@ -272,7 +272,6 @@
 
     <button id="analyzeBtn" onclick="analyze()">开始分析</button>
     <div id="scoreErr" class="score-err" style="display:none;"></div>
-    <div class="tip"><a href="records.html" target="_blank" style="color:#667eea;text-decoration:none;">📋 查看提交记录</a></div>
   </div>
 
   <!-- 结果弹窗 -->
@@ -754,45 +753,6 @@ function analyze() {
 
 
   document.getElementById('overlay').classList.add('show');
-
-  // 保存本次提交到免费数据库（kvdb.io），失败静默不影响分析展示
-  saveRecord({
-    name: name,
-    grade: grade,
-    scores: (function () {
-      var o = {};
-      list.forEach(function (s) {
-        var raw = document.getElementById(s.id).value;
-        o[s.name] = (raw === '' || Number(raw) === 0) ? '' : Number(raw);
-      });
-      return o;
-    })(),
-    total: total,
-    time: (function () {
-      var d = new Date();
-      function p(n) { return (n < 10 ? '0' : '') + n; }
-      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
-    })()
-  });
-}
-
-// ============ 数据保存：kvdb.io 免费存储（读-改-写追加） ============
-var RECORDS_URL = 'https://kvdb.io/UupfNTEWrjZA4VRpwuTMS8/records';
-
-function saveRecord(record) {
-  fetch(RECORDS_URL, { cache: 'no-store' })
-    .then(function (r) { return r.ok ? r.json() : []; })
-    .catch(function () { return []; })
-    .then(function (arr) {
-      if (!Array.isArray(arr)) { arr = []; }
-      arr.push(record);
-      return fetch(RECORDS_URL, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(arr)
-      });
-    })
-    .catch(function () { /* 保存失败不影响用户 */ });
 }
 
 function closeOverlay() {
