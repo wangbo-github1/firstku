@@ -150,6 +150,31 @@
   .hl { color: #e67e22; font-weight: 700; }
   .pri { color: #3a56c5; font-weight: 700; }
   .low-contact { font-size: 13px; color: #e74c3c; margin-top: 10px; line-height: 1.6; text-align: center; }
+  .track-line {
+    margin-top: 12px;
+    padding: 9px 10px;
+    background: #fff6f4;
+    border: 1px solid #ffd9cf;
+    border-left: 4px solid #e74c3c;
+    border-radius: 6px;
+    font-size: 13.5px;
+    color: #d93a1f;
+    font-weight: 600;
+    line-height: 1.6;
+    text-align: center;
+  }
+  .track-line .track-tag {
+    display: inline-block;
+    background: #e74c3c;
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 9px;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+  .track-line .track-num { font-size: 18px; font-weight: 800; }
   .gap-num { color: #e74c3c; font-weight: 700; font-size: 17px; }
   .wx-box { margin-top: 14px; text-align: center; }
   .wx-link { display: inline-block; }
@@ -734,17 +759,32 @@ function analyze() {
   });
   html += '</div>';
 
-  // 提分值：总分达到上线线（初中600 / 高中792）后按 20~50 随机；未达到按 线-总分+随机26~56
-  var tifen;
-  if (total >= line) {
-    tifen = Math.floor(Math.random() * 31) + 20;
-  } else {
-    tifen = line - total + (Math.floor(Math.random() * 31) + 26);
+  // ============ 高中（高二/高三）：文理科判断 + 分数线差距提示 ============
+  var hasTrack = false;
+  if (isSenior) {
+    var physScore = values['物理'] || 0;
+    var histScore = values['历史'] || 0;
+    // 物理分数 > 0 判为理科；否则历史分数 > 0 判为文科
+    var track = physScore > 0 ? '理科' : (histScore > 0 ? '文科' : '');
+    if (track) {
+      hasTrack = true;
+      var benkeLine    = track === '理科' ? 443 : 485;   // 普通本科线
+      var qiangjiLine  = track === '理科' ? 510 : 542;   // 强基线
+      var lineMsg;
+      if (total < benkeLine) {
+        lineMsg = '距离普通本科线 <span class="track-num">' + (benkeLine - total) + '</span> 分';
+      } else if (total < qiangjiLine) {
+        lineMsg = '距离强基线 <span class="track-num">' + (qiangjiLine - total) + '</span> 分';
+      } else {
+        lineMsg = '已超过强基分数线，继续加油！';
+      }
+      html += '<div class="track-line"><span class="track-tag">' + track + '</span>' + lineMsg + '</div>';
+    }
   }
 
-  // 有低分科目、或总分达到上线时，显示提分联系方式和微信二维码
-  if (lowSubjects.length > 0 || total >= line) {
-    html += '<div class="low-contact">告别传统补课方式 使用技巧快速提高<span class="gap-num">' + tifen + '</span>分<br>添加微信或者电话联系17191272837</div>';
+  // 有低分科目、或总分达到上线线时（高中另含已判定文理科），显示联系方式和微信二维码
+  if (isSenior ? (hasTrack || lowSubjects.length > 0 || total >= line) : (lowSubjects.length > 0 || total >= line)) {
+    html += '<div class="low-contact">添加微信或者电话联系17191272837</div>';
     html += '<div class="wx-box"><a class="wx-link" href="wechat-qr.png?v=4" target="_blank"><img class="wx-qr" src="wechat-qr.png?v=4" alt="微信二维码"></a><div class="wx-tip">长按识别二维码 添加微信<br>若无法识别，点击二维码放大后再长按</div></div>';
   }
 
