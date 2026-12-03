@@ -175,6 +175,7 @@
     vertical-align: 1px;
   }
   .track-line .track-num { font-size: 18px; font-weight: 800; }
+  .gap-line { font-size: 13px; color: #d93a1f; margin-top: 12px; line-height: 1.6; text-align: center; font-weight: 600; }
   .gap-num { color: #e74c3c; font-weight: 700; font-size: 17px; }
   .wx-box { margin-top: 14px; text-align: center; }
   .wx-link { display: inline-block; }
@@ -758,6 +759,22 @@ function analyze() {
     o: weakest.map(function (s) { return s.name; }).join(' → ')
   });
   html += '</div>';
+
+  // ============ 初中（初二/初三）：一中/三中分数线差距提示 ============
+  // 初二：一中 600、三中 550（原线）；初三：两线各降低 60 分 → 一中 540、三中 490
+  if (!isSenior) {
+    var yizhongLine = grade === '初三' ? 540 : 600;
+    var sanzhongLine = grade === '初三' ? 490 : 550;
+    var gap1 = yizhongLine - total;
+    var gap2 = sanzhongLine - total;
+    var gap1Html = gap1 > 0
+      ? '距一中分数线差 <span class="gap-num">' + gap1 + '</span> 分'
+      : '已超过一中分数线';
+    var gap2Html = gap2 > 0
+      ? '距三中分数线差 <span class="gap-num">' + gap2 + '</span> 分'
+      : '已超过三中分数线';
+    html += '<div class="gap-line">' + gap1Html + '，' + gap2Html + '</div>';
+  }
 
   // ============ 高中（高二/高三）：文理科判断 + 分数线差距提示 ============
   var hasTrack = false;
