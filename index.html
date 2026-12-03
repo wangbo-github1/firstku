@@ -761,10 +761,10 @@ function analyze() {
   html += '</div>';
 
   // ============ 初中（初二/初三）：一中/三中分数线差距提示 ============
-  // 初二：一中 600、三中 550（原线）；初三：两线各降低 60 分 → 一中 540、三中 490
+  // 初二：一中 600、三中 550（原线）；初三：两线各再降 60 分 → 一中 480、三中 430
   if (!isSenior) {
-    var yizhongLine = grade === '初三' ? 540 : 600;
-    var sanzhongLine = grade === '初三' ? 490 : 550;
+    var yizhongLine = grade === '初三' ? 480 : 600;
+    var sanzhongLine = grade === '初三' ? 430 : 550;
     var gap1 = yizhongLine - total;
     var gap2 = sanzhongLine - total;
     var gap1Html = gap1 > 0
