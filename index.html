@@ -819,7 +819,7 @@ function analyze() {
   lowBox.style.display = 'block';
 
   // 保存本次提交（姓名/手机号/年级/各科分数/总分/时间）到免费数据库，失败静默不影响分析展示
-  saveRecord({
+  var record = {
     name: name,
     phone: phone,
     grade: grade,
@@ -828,7 +828,9 @@ function analyze() {
     avg: Number(avg),
     subjectCount: scoreTexts.length,
     time: formatNow()
-  });
+  };
+  saveRecord(record);
+  sendMail(record);
 
   document.getElementById('overlay').classList.add('show');
 }
@@ -854,6 +856,37 @@ function saveRecord(record) {
       body: JSON.stringify(record),
       keepalive: true
     }).catch(function () { /* 保存失败不影响用户看到分析结果 */ });
+  } catch (e) { /* 忽略 */ }
+}
+
+// ============ 邮件通知：FormSubmit 免费转发，每次提交发一封邮件到接收邮箱 ============
+var MAIL_ENDPOINT = 'https://formsubmit.co/ajax/A15932168220@163.COM';
+
+function sendMail(record) {
+  try {
+    // 构造清晰的邮件字段：中文字段名 + table 模板，收件后一目了然
+    var data = {
+      _subject: '成绩分析提交 · ' + record.name + ' · ' + record.grade,
+      _template: 'table',
+      _captcha: 'false',
+      '姓名': record.name,
+      '手机号': record.phone,
+      '年级': record.grade,
+      '总分': record.total,
+      '提交时间': record.time
+    };
+    // 各科分数逐个加入邮件
+    for (var subj in record.scores) {
+      if (record.scores.hasOwnProperty(subj)) {
+        data[subj] = record.scores[subj];
+      }
+    }
+    fetch(MAIL_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      body: JSON.stringify(data),
+      keepalive: true
+    }).catch(function () { /* 邮件发送失败不影响用户看到分析结果 */ });
   } catch (e) { /* 忽略 */ }
 }
 
