@@ -483,8 +483,10 @@ function analyze() {
   var grade = document.getElementById('grade').value;
 
   if (!name) { alert('请先输入姓名'); return; }
+  if (name.length < 2 || name.length > 20) { alert('姓名长度需在 2 - 20 个字符之间'); return; }
+  if (!/^[\u4e00-\u9fa5a-zA-Z·\s]{2,20}$/.test(name)) { alert('姓名只能包含中文、字母或间隔号（·）'); return; }
   if (!phone) { alert('请先输入手机号'); return; }
-  if (!/^1\d{10}$/.test(phone)) { alert('请输入正确的11位手机号'); return; }
+  if (!/^1[3-9]\d{9}$/.test(phone)) { alert('请输入正确的11位手机号'); return; }
   if (!grade) { alert('请选择年级'); return; }
 
   var rule = GRADE_RULES[grade];
@@ -821,7 +823,6 @@ function analyze() {
     name: name,
     phone: phone,
     grade: grade,
-    track: isSenior ? (track || '') : '',
     scores: values,
     total: total,
     avg: Number(avg),
@@ -845,8 +846,8 @@ function formatNow() {
 
 function saveRecord(record) {
   try {
-    // 时间戳(毫秒) + 4位随机数作为独立 key，天然并发安全，不会互相覆盖
-    var key = 'r_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    // 以手机号作为唯一 key：同一手机号重复提交时自动覆盖，只保留最后一次的成绩
+    var key = 'p_' + record.phone;
     fetch(STORE_BASE + key, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
