@@ -204,6 +204,11 @@
     </div>
 
     <div class="form-item">
+      <label>手机号<span class="req">*</span></label>
+      <input type="tel" id="phone" inputmode="numeric" maxlength="11" placeholder="请输入手机号（用于接收成绩）">
+    </div>
+
+    <div class="form-item">
       <label>年级<span class="req">*</span></label>
       <select id="grade" onchange="onGradeChange()">
         <option value="">请选择年级</option>
@@ -474,9 +479,12 @@ document.querySelectorAll('.score-input').forEach(function (el) {
 
 function analyze() {
   var name = document.getElementById('name').value.trim();
+  var phone = document.getElementById('phone').value.trim();
   var grade = document.getElementById('grade').value;
 
   if (!name) { alert('请先输入姓名'); return; }
+  if (!phone) { alert('请先输入手机号'); return; }
+  if (!/^1\d{10}$/.test(phone)) { alert('请输入正确的11位手机号'); return; }
   if (!grade) { alert('请选择年级'); return; }
 
   var rule = GRADE_RULES[grade];
@@ -808,8 +816,44 @@ function analyze() {
   lowBox.innerHTML = html;
   lowBox.style.display = 'block';
 
+  // 保存本次提交（姓名/手机号/年级/各科分数/总分/时间）到免费数据库，失败静默不影响分析展示
+  saveRecord({
+    name: name,
+    phone: phone,
+    grade: grade,
+    track: isSenior ? (track || '') : '',
+    scores: values,
+    total: total,
+    avg: Number(avg),
+    subjectCount: scoreTexts.length,
+    time: formatNow()
+  });
 
   document.getElementById('overlay').classList.add('show');
+}
+
+// ============ 信息收集：kvdb.io 免费存储（每条记录独立 key，并发安全） ============
+var STORE_BUCKET = 'UupfNTEWrjZA4VRpwuTMS8';
+var STORE_BASE = 'https://kvdb.io/' + STORE_BUCKET + '/';
+
+function formatNow() {
+  var d = new Date();
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+    ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+function saveRecord(record) {
+  try {
+    // 时间戳(毫秒) + 4位随机数作为独立 key，天然并发安全，不会互相覆盖
+    var key = 'r_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    fetch(STORE_BASE + key, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+      keepalive: true
+    }).catch(function () { /* 保存失败不影响用户看到分析结果 */ });
+  } catch (e) { /* 忽略 */ }
 }
 
 function closeOverlay() {
