@@ -8,25 +8,29 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6fa; color: #333; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 14px 60px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 14px 60px; }
   h1 { font-size: 22px; margin: 0 0 4px; color: #2c3e50; }
-  .sub { font-size: 12px; color: #999; margin-bottom: 16px; }
-  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .sub { font-size: 12px; color: #999; margin-bottom: 16px; line-height: 1.6; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
   .bar button, .bar a {
     font-size: 13px; padding: 7px 14px; border: none; border-radius: 6px; cursor: pointer;
     background: #667eea; color: #fff; text-decoration: none; display: inline-block;
   }
   .bar button.ghost { background: #e8ecf5; color: #555; }
   .stat { font-size: 12px; color: #888; margin-left: auto; }
+  .section { margin-bottom: 30px; }
+  .section h2 { font-size: 16px; color: #2c3e50; margin: 0 0 8px; padding-left: 10px; border-left: 4px solid #667eea; }
+  .section h2 .cnt { font-size: 12px; color: #999; font-weight: 400; margin-left: 8px; }
   .table-scroll { overflow-x: auto; background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
-  table { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 720px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; min-width: 760px; }
   th, td { padding: 9px 10px; text-align: center; border-bottom: 1px solid #eef0f5; white-space: nowrap; }
   th { background: #f0f3ff; color: #4a5a8a; font-weight: 700; position: sticky; top: 0; }
   tr:hover td { background: #fafbff; }
   .phone { color: #2c7be5; font-weight: 600; }
   .total { color: #e74c3c; font-weight: 700; }
   .grade { display: inline-block; padding: 1px 7px; border-radius: 9px; background: #eaf6ee; color: #27845a; font-size: 11.5px; }
-  .empty { text-align: center; color: #bbb; padding: 50px 10px; font-size: 14px; }
+  .minus { color: #ccc; }
+  .empty { text-align: center; color: #bbb; padding: 30px 10px; font-size: 13px; background:#fff; border-radius:10px; }
   .loading { text-align: center; color: #888; padding: 40px; font-size: 14px; }
   .err { text-align: center; color: #e74c3c; padding: 30px; font-size: 13px; line-height: 1.8; }
 </style>
@@ -34,19 +38,28 @@
 <body>
 <div class="wrap">
   <h1>📋 成绩提交记录</h1>
-  <div class="sub">按提交时间倒序 · 数据来自数据库，刷新页面即可获取最新记录</div>
+  <div class="sub">按提交时间倒序 · 同一手机号只保留最后一次提交 · 刷新页面即可获取最新记录</div>
   <div class="bar">
     <button onclick="loadRecords()">🔄 刷新</button>
     <button class="ghost" onclick="exportCSV()">📥 导出 Excel(CSV)</button>
     <button class="ghost" onclick="window.location.href='./'">← 返回分析页</button>
     <span class="stat" id="stat">共 0 条</span>
   </div>
-  <div class="table-scroll">
-    <div class="loading" id="loading">正在加载记录…</div>
-    <table id="tbl" style="display:none;">
-      <thead><tr id="thead"></tr></thead>
-      <tbody id="tbody"></tbody>
-    </table>
+
+  <div id="loading">正在加载记录…</div>
+
+  <div class="section" id="secJunior" style="display:none;">
+    <h2>初中成绩 <span class="cnt" id="cntJunior"></span></h2>
+    <div class="table-scroll">
+      <table><thead><tr id="theadJunior"></tr></thead><tbody id="tbodyJunior"></tbody></table>
+    </div>
+  </div>
+
+  <div class="section" id="secSenior" style="display:none;">
+    <h2>高中成绩 <span class="cnt" id="cntSenior"></span></h2>
+    <div class="table-scroll">
+      <table><thead><tr id="theadSenior"></tr></thead><tbody id="tbodySenior"></tbody></table>
+    </div>
   </div>
 </div>
 
@@ -54,10 +67,12 @@
 var STORE_BASE = 'https://kvdb.io/UupfNTEWrjZA4VRpwuTMS8/';
 var allRecords = [];
 
-// 科目展示顺序（覆盖初中与高中所有科目）
-var SUBJ_ORDER = [
-  '语文','数学','英语','道法','政治','历史','物理','化学','地理','生物'
-];
+// 初中 / 高中各自的完整科目列（固定显示全部科目）
+var JUNIOR_SUBJECTS = ['语文','数学','英语','道法','历史','物理','化学','地理','生物'];
+var SENIOR_SUBJECTS = ['语文','数学','英语','物理','历史','政治','地理','化学','生物'];
+
+function isJuniorGrade(g) { return g === '初二' || g === '初三'; }
+function isSeniorGrade(g) { return g === '高二' || g === '高三'; }
 
 function apiGet(url) {
   return fetch(url, { cache: 'no-store' }).then(function (r) {
@@ -69,14 +84,15 @@ function apiGet(url) {
 function loadRecords() {
   document.getElementById('loading').style.display = '';
   document.getElementById('loading').textContent = '正在加载记录…';
-  document.getElementById('tbl').style.display = 'none';
+  document.getElementById('secJunior').style.display = 'none';
+  document.getElementById('secSenior').style.display = 'none';
 
   // 1. 列出桶内所有 key
   apiGet(STORE_BASE + '?nocache=' + Date.now() + '_' + Math.random())
     .then(function (text) {
-      // kvdb.io 列出 keys 以换行分隔（部分版本用逗号），两种都兼容
+      // 兼容新旧两种 key：p_手机号（新，按手机号去重）、r_时间戳_随机（旧）
       var keys = text.split(/[\n,]+/).map(function (k) { return k.trim(); })
-        .filter(function (k) { return /^r_\d+_\d+$/.test(k); });
+        .filter(function (k) { return /^p_1\d{10}$/.test(k) || /^r_\d+_\d+$/.test(k); });
       if (!keys.length) return [];
       // 2. 逐个读取每条记录
       return Promise.all(keys.map(function (k) {
@@ -87,6 +103,16 @@ function loadRecords() {
     })
     .then(function (list) {
       allRecords = (list || []).filter(Boolean);
+      // 手机号去重：同一手机号只保留最后一次提交（按时间，时间相同取后者）
+      var byPhone = {};
+      allRecords.forEach(function (r) {
+        if (!r.phone) { return; }
+        var prev = byPhone[r.phone];
+        if (!prev || (r.time || '').localeCompare(prev.time || '') >= 0) {
+          byPhone[r.phone] = r;
+        }
+      });
+      allRecords = Object.keys(byPhone).map(function (k) { return byPhone[k]; });
       // 按时间倒序
       allRecords.sort(function (a, b) { return (b.time || '').localeCompare(a.time || ''); });
       render();
@@ -103,83 +129,95 @@ function esc(s) {
   });
 }
 
-function render() {
-  document.getElementById('loading').style.display = 'none';
-  document.getElementById('stat').textContent = '共 ' + allRecords.length + ' 条';
+// 生成某个学段的表头（固定全部科目列）
+function buildHead(subjects) {
+  var h = '<th>序号</th><th>提交时间</th><th>姓名</th><th>手机号</th><th>年级</th>';
+  subjects.forEach(function (c) { h += '<th>' + esc(c) + '</th>'; });
+  h += '<th>总分</th><th>科目数</th>';
+  return h;
+}
 
-  if (!allRecords.length) {
-    var tbl = document.getElementById('tbl');
-    tbl.style.display = 'none';
-    document.getElementById('loading').style.display = '';
-    document.getElementById('loading').innerHTML = '<div class="empty">暂无提交记录<br>用户点击「开始分析」后会自动出现在这里</div>';
-    return;
-  }
-
-  // 动态收集所有出现过的科目列
-  var cols = [];
-  SUBJ_ORDER.forEach(function (s) {
-    if (allRecords.some(function (r) { return r.scores && r.scores[s] !== undefined; })) cols.push(s);
-  });
-  // 兜底：非标准科目也列出
-  allRecords.forEach(function (r) {
-    if (!r.scores) return;
-    Object.keys(r.scores).forEach(function (s) {
-      if (cols.indexOf(s) === -1) cols.push(s);
-    });
-  });
-  var hasTrack = allRecords.some(function (r) { return r.track; });
-
-  var head = '<th>序号</th><th>提交时间</th><th>姓名</th><th>手机号</th><th>年级</th>';
-  if (hasTrack) head += '<th>文理科</th>';
-  cols.forEach(function (c) { head += '<th>' + esc(c) + '</th>'; });
-  head += '<th>总分</th><th>科目数</th>';
-  document.getElementById('thead').innerHTML = head;
-
+// 生成某个学段的表格主体
+function buildBody(records, subjects) {
   var body = '';
-  allRecords.forEach(function (r, i) {
+  records.forEach(function (r, i) {
     var row = '<tr>';
     row += '<td>' + (i + 1) + '</td>';
     row += '<td>' + esc(r.time) + '</td>';
     row += '<td>' + esc(r.name) + '</td>';
     row += '<td class="phone">' + esc(r.phone) + '</td>';
     row += '<td><span class="grade">' + esc(r.grade) + '</span></td>';
-    if (hasTrack) row += '<td>' + esc(r.track) + '</td>';
-    cols.forEach(function (c) {
-      var v = (r.scores && r.scores[c] !== undefined) ? r.scores[c] : '-';
-      row += '<td>' + esc(v) + '</td>';
+    subjects.forEach(function (c) {
+      var has = r.scores && r.scores[c] !== undefined;
+      row += '<td' + (has ? '' : ' class="minus"') + '>' + (has ? esc(r.scores[c]) : '-') + '</td>';
     });
     row += '<td class="total">' + esc(r.total) + '</td>';
     row += '<td>' + esc(r.subjectCount || (r.scores ? Object.keys(r.scores).length : '-')) + '</td>';
     row += '</tr>';
     body += row;
   });
-  document.getElementById('tbody').innerHTML = body;
-  document.getElementById('tbl').style.display = '';
+  return body;
+}
+
+function render() {
+  document.getElementById('loading').style.display = 'none';
+  document.getElementById('stat').textContent = '共 ' + allRecords.length + ' 条';
+
+  if (!allRecords.length) {
+    document.getElementById('loading').style.display = '';
+    document.getElementById('loading').innerHTML = '<div class="empty">暂无提交记录<br>用户点击「开始分析」后会自动出现在这里</div>';
+    return;
+  }
+
+  var juniors = allRecords.filter(function (r) { return isJuniorGrade(r.grade); });
+  var seniors = allRecords.filter(function (r) { return isSeniorGrade(r.grade); });
+
+  if (juniors.length) {
+    document.getElementById('theadJunior').innerHTML = buildHead(JUNIOR_SUBJECTS);
+    document.getElementById('tbodyJunior').innerHTML = buildBody(juniors, JUNIOR_SUBJECTS);
+    document.getElementById('cntJunior').textContent = '（' + juniors.length + ' 条）';
+    document.getElementById('secJunior').style.display = '';
+  }
+  if (seniors.length) {
+    document.getElementById('theadSenior').innerHTML = buildHead(SENIOR_SUBJECTS);
+    document.getElementById('tbodySenior').innerHTML = buildBody(seniors, SENIOR_SUBJECTS);
+    document.getElementById('cntSenior').textContent = '（' + seniors.length + ' 条）';
+    document.getElementById('secSenior').style.display = '';
+  }
 }
 
 function exportCSV() {
   if (!allRecords.length) { alert('暂无记录可导出'); return; }
-  var cols = [];
-  SUBJ_ORDER.forEach(function (s) {
-    if (allRecords.some(function (r) { return r.scores && r.scores[s] !== undefined; })) cols.push(s);
-  });
-  allRecords.forEach(function (r) {
-    if (!r.scores) return;
-    Object.keys(r.scores).forEach(function (s) { if (cols.indexOf(s) === -1) cols.push(s); });
-  });
-  var hasTrack = allRecords.some(function (r) { return r.track; });
-  var head = ['序号','提交时间','姓名','手机号','年级'];
-  if (hasTrack) head.push('文理科');
-  head = head.concat(cols, ['总分','科目数']);
-  var lines = [head.join(',')];
-  allRecords.forEach(function (r, i) {
-    var row = [i + 1, r.time, r.name, r.phone, r.grade];
-    if (hasTrack) row.push(r.track || '');
-    cols.forEach(function (c) { row.push(r.scores && r.scores[c] !== undefined ? r.scores[c] : ''); });
-    row.push(r.total, r.subjectCount || (r.scores ? Object.keys(r.scores).length : ''));
-    lines.push(row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','));
-  });
-  var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  var lines = [];
+  // 初中部分
+  var juniors = allRecords.filter(function (r) { return isJuniorGrade(r.grade); });
+  if (juniors.length) {
+    lines.push(['【初中成绩】']);
+    lines.push(['序号','提交时间','姓名','手机号','年级'].concat(JUNIOR_SUBJECTS, ['总分','科目数']));
+    juniors.forEach(function (r, i) {
+      var row = [i + 1, r.time, r.name, r.phone, r.grade];
+      JUNIOR_SUBJECTS.forEach(function (c) { row.push(r.scores && r.scores[c] !== undefined ? r.scores[c] : ''); });
+      row.push(r.total, r.subjectCount || (r.scores ? Object.keys(r.scores).length : ''));
+      lines.push(row);
+    });
+    lines.push([]);
+  }
+  // 高中部分
+  var seniors = allRecords.filter(function (r) { return isSeniorGrade(r.grade); });
+  if (seniors.length) {
+    lines.push(['【高中成绩】']);
+    lines.push(['序号','提交时间','姓名','手机号','年级'].concat(SENIOR_SUBJECTS, ['总分','科目数']));
+    seniors.forEach(function (r, i) {
+      var row = [i + 1, r.time, r.name, r.phone, r.grade];
+      SENIOR_SUBJECTS.forEach(function (c) { row.push(r.scores && r.scores[c] !== undefined ? r.scores[c] : ''); });
+      row.push(r.total, r.subjectCount || (r.scores ? Object.keys(r.scores).length : ''));
+      lines.push(row);
+    });
+  }
+  var csv = lines.map(function (row) {
+    return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+  }).join('\r\n');
+  var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = '成绩提交记录_' + new Date().toISOString().slice(0, 10) + '.csv';
