@@ -854,8 +854,14 @@ function saveRecord(record) {
     var isSenior = (record.grade === '高二' || record.grade === '高三');
     var stage = isSenior ? '高中' : '初中';
 
+    // 把学段编进 phone 字段，绕开数据库现有的「手机号全局唯一」约束：
+    //   同一手机号初中存成 15932111258|初中，高中存成 15932111258|高中
+    //   → 两个学段各存一条、互不覆盖；同一学段重复提交则覆盖
+    //   记录页读取时会把 |初中 / |高中 后缀去掉，显示纯手机号
+    var storedPhone = record.phone + '|' + stage;
+
     var body = {
-      phone: record.phone,
+      phone: storedPhone,
       name: record.name,
       grade: record.grade,
       stage: stage,
@@ -873,9 +879,8 @@ function saveRecord(record) {
       'Authorization': 'Bearer ' + cfg.key,
       'Content-Type': 'application/json'
     };
-    // 关键：用「手机号 + 学段」作为定位条件，不依赖数据库唯一约束
-    // → 同一手机号在初中、高中可以各存一条；同一学段内重复提交则覆盖
-    var where = '?phone=eq.' + encodeURIComponent(record.phone) +
+    // 定位条件用编码后的手机号（含学段后缀）+ 学段，双重保险
+    var where = '?phone=eq.' + encodeURIComponent(storedPhone) +
                 '&stage=eq.' + encodeURIComponent(stage);
 
     function insert() {
