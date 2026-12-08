@@ -41,7 +41,7 @@
   <div class="sub">按提交时间倒序 · 同一手机号只保留最后一次提交 · 刷新页面即可获取最新记录</div>
   <div class="bar">
     <button onclick="loadRecords()">🔄 刷新</button>
-    <button class="ghost" onclick="exportCSV()">📥 导出 Excel(CSV)</button>
+    <button class="ghost" onclick="exportCSV()">📥 导出 Excel</button>
     <button class="ghost" onclick="window.location.href='./'">← 返回分析页</button>
     <span class="stat" id="stat">共 0 条</span>
   </div>
@@ -202,40 +202,69 @@ function render() {
 
 function exportCSV() {
   if (!allRecords.length) { alert('暂无记录可导出'); return; }
-  var lines = [];
-  // 初中部分
   var juniors = allRecords.filter(function (r) { return isJuniorGrade(r.grade); });
-  if (juniors.length) {
-    lines.push(['【初中成绩】']);
-    lines.push(['序号','提交时间','姓名','手机号','年级'].concat(JUNIOR_SUBJECTS, ['总分','科目数']));
-    juniors.forEach(function (r, i) {
-      var row = [i + 1, r.time, r.name, r.phone, r.grade];
-      JUNIOR_SUBJECTS.forEach(function (c) { row.push(r.scores && r.scores[c] !== undefined ? r.scores[c] : ''); });
-      row.push(r.total, r.subjectCount || (r.scores ? Object.keys(r.scores).length : ''));
-      lines.push(row);
-    });
-    lines.push([]);
-  }
-  // 高中部分
   var seniors = allRecords.filter(function (r) { return isSeniorGrade(r.grade); });
-  if (seniors.length) {
-    lines.push(['【高中成绩】']);
-    lines.push(['序号','提交时间','姓名','手机号','年级'].concat(SENIOR_SUBJECTS, ['总分','科目数']));
-    seniors.forEach(function (r, i) {
-      var row = [i + 1, r.time, r.name, r.phone, r.grade];
-      SENIOR_SUBJECTS.forEach(function (c) { row.push(r.scores && r.scores[c] !== undefined ? r.scores[c] : ''); });
-      row.push(r.total, r.subjectCount || (r.scores ? Object.keys(r.scores).length : ''));
-      lines.push(row);
-    });
+
+  // 导出为 Excel 可直接打开的 HTML 表格（.xls）：
+  // 1) 每列用 style="width:...px" 指定宽度，时间与手机号列加宽，避免显示成 #######
+  // 2) 每个单元格用 mso-number-format:'\@' 强制文本，手机号不会变科学计数法、时间不被改格式
+  var esc = function (v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  };
+  var TXT = "mso-number-format:'\\@';";   // Excel 文本格式
+  function headHtml(subjects) {
+    var h = '<tr>' +
+      '<th style="width:46px">序号</th>' +
+      '<th style="width:170px">提交时间</th>' +
+      '<th style="width:90px">姓名</th>' +
+      '<th style="width:140px">手机号</th>' +
+      '<th style="width:66px">年级</th>';
+    subjects.forEach(function (s) { h += '<th style="width:70px">' + esc(s) + '</th>'; });
+    h += '<th style="width:70px">总分</th><th style="width:70px">科目数</th></tr>';
+    return h;
   }
-  var csv = lines.map(function (row) {
-    return row.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
-  }).join('\r\n');
-  var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+  function bodyHtml(rows, subjects) {
+    var h = '';
+    rows.forEach(function (r, i) {
+      h += '<tr>' +
+        '<td style="' + TXT + '">' + (i + 1) + '</td>' +
+        '<td style="' + TXT + '">' + esc(r.time) + '</td>' +
+        '<td style="' + TXT + '">' + esc(r.name) + '</td>' +
+        '<td style="' + TXT + '">' + esc(r.phone) + '</td>' +
+        '<td style="' + TXT + '">' + esc(r.grade) + '</td>';
+      subjects.forEach(function (c) {
+        h += '<td style="' + TXT + '">' + (r.scores && r.scores[c] !== undefined ? esc(r.scores[c]) : '') + '</td>';
+      });
+      h += '<td style="' + TXT + '">' + esc(r.total) + '</td>' +
+           '<td style="' + TXT + '">' + esc(r.subjectCount || (r.scores ? Object.keys(r.scores).length : '')) + '</td></tr>';
+    });
+    return h;
+  }
+  var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" ' +
+      'xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">' +
+      '<head><meta charset="UTF-8">' +
+      '<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>' +
+      '<x:Name>成绩记录</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>' +
+      '</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->' +
+      '<style>table{border-collapse:collapse;margin-bottom:16px}' +
+      'td,th{border:1px solid #999;padding:4px 6px;font-size:11pt;height:20px}' +
+      'th{background:#eef2f7;font-weight:bold}</style></head><body>';
+  if (juniors.length) {
+    html += '<h3>【初中成绩】</h3><table>' + headHtml(JUNIOR_SUBJECTS) + bodyHtml(juniors, JUNIOR_SUBJECTS) + '</table>';
+  }
+  if (seniors.length) {
+    html += '<h3>【高中成绩】</h3><table>' + headHtml(SENIOR_SUBJECTS) + bodyHtml(seniors, SENIOR_SUBJECTS) + '</table>';
+  }
+  html += '</body></html>';
+
+  var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
   var a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = '成绩提交记录_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.download = '成绩提交记录_' + new Date().toISOString().slice(0, 10) + '.xls';
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
 }
 
 loadRecords();
