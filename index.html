@@ -863,8 +863,10 @@ function saveRecord(record) {
       submitted_at: record.time,
       updated_at: new Date().toISOString()
     };
-    // on_conflict=phone + merge-duplicates：同一手机号二次提交只覆盖，不产生重复行
-    fetch(String(cfg.url).replace(/\/+$/, '') + '/rest/v1/records?on_conflict=phone', {
+    // on_conflict=phone,stage + merge-duplicates：
+    // 同一手机号在同一学段（初中/高中）内二次提交只覆盖旧记录；
+    // 初高中允许是同一个手机号，各存一条、互不影响。
+    fetch(String(cfg.url).replace(/\/+$/, '') + '/rest/v1/records?on_conflict=phone,stage', {
       method: 'POST',
       headers: {
         'apikey': cfg.key,
