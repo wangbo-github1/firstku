@@ -850,12 +850,15 @@ function saveRecord(record) {
   try {
     var cfg = window.SB_CONFIG || {};
     if (!cfg.url || !cfg.key) { return; }        // 未配置数据库则静默跳过
+
     var isSenior = (record.grade === '高二' || record.grade === '高三');
+    var stage = isSenior ? '高中' : '初中';
+
     var body = {
       phone: record.phone,
       name: record.name,
       grade: record.grade,
-      stage: isSenior ? '高中' : '初中',
+      stage: stage,
       total: record.total,
       avg: record.avg,
       subject_count: record.subjectCount,
@@ -863,20 +866,41 @@ function saveRecord(record) {
       submitted_at: record.time,
       updated_at: new Date().toISOString()
     };
-    // on_conflict=phone,stage + merge-duplicates：
-    // 同一手机号在同一学段（初中/高中）内二次提交只覆盖旧记录；
-    // 初高中允许是同一个手机号，各存一条、互不影响。
-    fetch(String(cfg.url).replace(/\/+$/, '') + '/rest/v1/records?on_conflict=phone,stage', {
-      method: 'POST',
-      headers: {
-        'apikey': cfg.key,
-        'Authorization': 'Bearer ' + cfg.key,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates,return=minimal'
-      },
+
+    var base = String(cfg.url).replace(/\/+$/, '') + '/rest/v1/records';
+    var headers = {
+      'apikey': cfg.key,
+      'Authorization': 'Bearer ' + cfg.key,
+      'Content-Type': 'application/json'
+    };
+    // 关键：用「手机号 + 学段」作为定位条件，不依赖数据库唯一约束
+    // → 同一手机号在初中、高中可以各存一条；同一学段内重复提交则覆盖
+    var where = '?phone=eq.' + encodeURIComponent(record.phone) +
+                '&stage=eq.' + encodeURIComponent(stage);
+
+    function insert() {
+      fetch(base, {
+        method: 'POST',
+        headers: Object.assign({}, headers, { 'Prefer': 'return=minimal' }),
+        body: JSON.stringify(body),
+        keepalive: true
+      }).catch(function () { /* 失败不影响用户看到分析结果 */ });
+    }
+
+    // 第一步：尝试更新该手机号在该学段的已有记录
+    fetch(base + where, {
+      method: 'PATCH',
+      headers: Object.assign({}, headers, { 'Prefer': 'return=representation' }),
       body: JSON.stringify(body),
       keepalive: true
-    }).catch(function () { /* 保存失败不影响用户看到分析结果 */ });
+    }).then(function (r) {
+      return r.ok ? r.json() : [];
+    }).then(function (rows) {
+      if (rows && rows.length) { return; }   // 更新成功，结束
+      insert();                              // 没有旧记录，插入新的
+    }).catch(function () {
+      insert();                              // 更新出错也尝试插入，保证不丢数据
+    });
   } catch (e) { /* 忽略 */ }
 }
 
