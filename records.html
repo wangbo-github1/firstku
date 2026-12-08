@@ -115,9 +115,14 @@ function loadRecords() {
 
   paged(0, []).then(function (list) {
     allRecords = (list || []).map(function (x) {
+      // 写入时手机号被编码成「手机号|学段」以绕开数据库单列唯一约束，
+      // 这里去掉 |学段 后缀，页面上显示的仍是纯手机号
+      var rawPhone = String(x.phone || '');
+      var at = rawPhone.indexOf('|');
+      var phone = at > -1 ? rawPhone.slice(0, at) : rawPhone;
       return {
         name: x.name,
-        phone: x.phone,
+        phone: phone,
         grade: x.grade,
         total: x.total,
         subjectCount: x.subject_count,
