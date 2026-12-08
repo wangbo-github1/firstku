@@ -318,6 +318,8 @@
     </div>
   </div>
 
+<!-- 数据库连接配置（只需修改 sb-config.js 一个文件） -->
+<script src="sb-config.js"></script>
 <script>
 // 年级配置：初中语数英满分120、低分线110；高中语数英满分150、低分线130
 var GRADE_RULES = {
@@ -835,10 +837,8 @@ function analyze() {
   document.getElementById('overlay').classList.add('show');
 }
 
-// ============ 信息收集：kvdb.io 免费存储（每条记录独立 key，并发安全） ============
-var STORE_BUCKET = 'UupfNTEWrjZA4VRpwuTMS8';
-var STORE_BASE = 'https://kvdb.io/' + STORE_BUCKET + '/';
-
+// ============ 信息收集：Supabase 免费数据库（长期可用，同手机号自动覆盖） ============
+// 连接参数写在 sb-config.js 里，两项留空时本函数自动跳过，不影响页面其它功能
 function formatNow() {
   var d = new Date();
   function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -848,12 +848,31 @@ function formatNow() {
 
 function saveRecord(record) {
   try {
-    // 以手机号作为唯一 key：同一手机号重复提交时自动覆盖，只保留最后一次的成绩
-    var key = 'p_' + record.phone;
-    fetch(STORE_BASE + key, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(record),
+    var cfg = window.SB_CONFIG || {};
+    if (!cfg.url || !cfg.key) { return; }        // 未配置数据库则静默跳过
+    var isSenior = (record.grade === '高二' || record.grade === '高三');
+    var body = {
+      phone: record.phone,
+      name: record.name,
+      grade: record.grade,
+      stage: isSenior ? '高中' : '初中',
+      total: record.total,
+      avg: record.avg,
+      subject_count: record.subjectCount,
+      scores: record.scores,
+      submitted_at: record.time,
+      updated_at: new Date().toISOString()
+    };
+    // on_conflict=phone + merge-duplicates：同一手机号二次提交只覆盖，不产生重复行
+    fetch(String(cfg.url).replace(/\/+$/, '') + '/rest/v1/records?on_conflict=phone', {
+      method: 'POST',
+      headers: {
+        'apikey': cfg.key,
+        'Authorization': 'Bearer ' + cfg.key,
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(body),
       keepalive: true
     }).catch(function () { /* 保存失败不影响用户看到分析结果 */ });
   } catch (e) { /* 忽略 */ }
