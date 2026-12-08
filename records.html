@@ -63,8 +63,9 @@
   </div>
 </div>
 
+<!-- 数据库连接配置（与分析页共用同一个文件） -->
+<script src="sb-config.js"></script>
 <script>
-var STORE_BASE = 'https://kvdb.io/UupfNTEWrjZA4VRpwuTMS8/';
 var allRecords = [];
 
 // 初中 / 高中各自的完整科目列（固定显示全部科目）
@@ -74,53 +75,61 @@ var SENIOR_SUBJECTS = ['语文','数学','英语','物理','历史','政治','�
 function isJuniorGrade(g) { return g === '初二' || g === '初三'; }
 function isSeniorGrade(g) { return g === '高二' || g === '高三'; }
 
-function apiGet(url) {
-  return fetch(url, { cache: 'no-store' }).then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.text();
-  });
-}
-
 function loadRecords() {
-  document.getElementById('loading').style.display = '';
-  document.getElementById('loading').textContent = '正在加载记录…';
+  var loading = document.getElementById('loading');
+  var cfg = window.SB_CONFIG || {};
+
+  loading.style.display = '';
+  loading.textContent = '正在加载记录…';
   document.getElementById('secJunior').style.display = 'none';
   document.getElementById('secSenior').style.display = 'none';
+  document.getElementById('stat').textContent = '共 0 条';
 
-  // 1. 列出桶内所有 key
-  apiGet(STORE_BASE + '?nocache=' + Date.now() + '_' + Math.random())
-    .then(function (text) {
-      // 兼容新旧两种 key：p_手机号（新，按手机号去重）、r_时间戳_随机（旧）
-      var keys = text.split(/[\n,]+/).map(function (k) { return k.trim(); })
-        .filter(function (k) { return /^p_1\d{10}$/.test(k) || /^r_\d+_\d+$/.test(k); });
-      if (!keys.length) return [];
-      // 2. 逐个读取每条记录
-      return Promise.all(keys.map(function (k) {
-        return apiGet(STORE_BASE + k + '?nocache=' + Date.now() + '_' + Math.random())
-          .then(function (t) { try { return JSON.parse(t); } catch (e) { return null; } })
-          .catch(function () { return null; });
-      }));
-    })
-    .then(function (list) {
-      allRecords = (list || []).filter(Boolean);
-      // 手机号去重：同一手机号只保留最后一次提交（按时间，时间相同取后者）
-      var byPhone = {};
-      allRecords.forEach(function (r) {
-        if (!r.phone) { return; }
-        var prev = byPhone[r.phone];
-        if (!prev || (r.time || '').localeCompare(prev.time || '') >= 0) {
-          byPhone[r.phone] = r;
-        }
-      });
-      allRecords = Object.keys(byPhone).map(function (k) { return byPhone[k]; });
-      // 按时间倒序
-      allRecords.sort(function (a, b) { return (b.time || '').localeCompare(a.time || ''); });
-      render();
-    })
-    .catch(function (e) {
-      document.getElementById('loading').innerHTML =
-        '<div class="err">加载失败：' + e.message + '<br>请点击「刷新」重试</div>';
+  if (!cfg.url || !cfg.key) {
+    loading.innerHTML = '<div class="err">还没有配置数据库<br>请打开 <b>sb-config.js</b>，填入 Supabase 的 url 和 key</div>';
+    return;
+  }
+
+  var base = String(cfg.url).replace(/\/+$/, '') + '/rest/v1/records';
+  var PAGE = 1000;
+
+  function fetchPage(from) {
+    var url = base + '?select=*&order=submitted_at.desc&limit=' + PAGE + '&offset=' + from;
+    return fetch(url, {
+      cache: 'no-store',
+      headers: { 'apikey': cfg.key, 'Authorization': 'Bearer ' + cfg.key }
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status + '（请检查表名、密钥和读取策略）');
+      return r.json();
     });
+  }
+
+  // 分页取全部记录（每页 1000，超过则继续取）
+  function paged(from, acc) {
+    return fetchPage(from).then(function (list) {
+      var all = acc.concat(list || []);
+      if (list && list.length === PAGE) { return paged(from + PAGE, all); }
+      return all;
+    });
+  }
+
+  paged(0, []).then(function (list) {
+    allRecords = (list || []).map(function (x) {
+      return {
+        name: x.name,
+        phone: x.phone,
+        grade: x.grade,
+        total: x.total,
+        subjectCount: x.subject_count,
+        scores: x.scores || {},
+        time: x.submitted_at || (x.created_at ? String(x.created_at).replace('T', ' ').slice(0, 19) : '')
+      };
+    }).filter(function (r) { return !!r.phone; });
+    render();
+  }).catch(function (e) {
+    loading.style.display = '';
+    loading.innerHTML = '<div class="err">加载失败：' + esc(e.message) + '<br>请点击「刷新」重试</div>';
+  });
 }
 
 function esc(s) {
