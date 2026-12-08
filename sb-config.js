@@ -1,18 +1,15 @@
 /* ============================================================
-   成绩分析 · 数据库连接配置
+   成绩分析 · 数据库连接配置（已填好，无需再改）
    ------------------------------------------------------------
-   这是唯一需要你修改的文件。把 Supabase 拿到的两项填进去即可：
-
-     url : Project URL，形如 https://abcdefghijkl.supabase.co
-     key : anon public key，形如 eyJhbGciOiJIUzI1NiIsInR5cCI6...
+   用的是 Supabase 的 publishable key —— 这个 key 专门给浏览器端
+   公开使用，只能按数据库里设定的权限策略写入/读取。
+   真正的 secret key 绝对不要写进这个文件，也不要发给任何人。
 
    填好后：
      · 家长点「开始分析」→ 数据自动入库（同一手机号自动覆盖旧记录）
      · 打开 records.html → 网页上直接看到初中/高中两张汇总表，可导出 Excel
-
-   两项都留空：自动跳过存库，分析结果和邮件通知照常工作，页面不会报错。
    ============================================================ */
 window.SB_CONFIG = {
-  url: '',
-  key: ''
+  url: 'https://jqliepelxhkekhnlmmdb.supabase.co',
+  key: 'sb_publishable_9l53ws5_F3Pb7f87nrLFIA_YsAvNzcn'
 };
