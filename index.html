@@ -321,6 +321,9 @@
 <!-- 数据库连接配置（只需修改 sb-config.js 一个文件） -->
 <script src="sb-config.js"></script>
 <script>
+// 防抖锁：提交分析后短暂锁定，避免重复点击造成并发写入被数据库拒绝
+var analyzing = false;
+
 // 年级配置：初中语数英满分120、低分线110；高中语数英满分150、低分线130
 var GRADE_RULES = {
   '初二': { stage: 'junior', max: 120, low: 110 },
@@ -526,6 +529,17 @@ function analyze() {
   if (scoreTexts.length === 0) {
     alert('请至少填写一科大于 0 的分数，才能生成学情诊断'); return;
   }
+
+  // 防抖锁：所有校验通过后锁定按钮 2.5 秒，防止重复点击造成并发写入被数据库拒绝
+  // 放在全部校验之后，确保填错信息能立即改完重试，不受锁定影响
+  if (analyzing) { return; }
+  analyzing = true;
+  var btn = document.getElementById('analyzeBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '分析中…'; }
+  setTimeout(function () {
+    analyzing = false;
+    if (btn) { btn.disabled = false; btn.textContent = '开始分析'; }
+  }, 2500);
 
   // 上线标准按得分率 5/6 计算：初中全满分720→600；高中全满分950→792
   var line = Math.round(fullSum * 5 / 6);
