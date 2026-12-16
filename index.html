@@ -483,13 +483,6 @@ document.querySelectorAll('.score-input').forEach(function (el) {
 });
 
 function analyze() {
-  // =====【临时停用 · 数据库已暂停】=====
-  // 点击"开始分析"仅提示"数据库错误"：不调用数据库、不发送邮件、不显示分析结果弹窗。
-  // 后续恢复：把下面 DB_DISABLED 改成 false（或删除整个 if 块）即可，其余逻辑全部保留。
-  var DB_DISABLED = true;
-  if (DB_DISABLED) { alert('数据库错误'); return; }
-  // =====================================
-
   var name = document.getElementById('name').value.trim();
   var phone = document.getElementById('phone').value.trim();
   var grade = document.getElementById('grade').value;
